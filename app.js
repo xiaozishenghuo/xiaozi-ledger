@@ -55,7 +55,7 @@
   const isNative = Store.isNative;
   // 版本号：设置页底部会显示它，方便确认手机上装的到底是哪一版。
   // 改版本时这三处要一起改：这里、package.json、android/app/build.gradle。
-  const APP_VERSION = '1.7.1';
+  const APP_VERSION = '1.8.0';
 
   const Haptics = isNative && window.Capacitor.Plugins.Haptics;
 
@@ -202,6 +202,7 @@
 
     renderDelta(s.expense);
     renderStreak();
+    renderRecap();
     renderBreakdown(list, s.expense);
     renderList(list);
     renderStats();
@@ -255,6 +256,35 @@
       (s.streak > 0 ? ' · 连续 ' + s.streak + ' 天' : '');
   }
 
+  // 月初一句回顾（v1.8.0）：每月 1-5 号看当月时，轻提示上月支出与最大分类，点进上月统计
+  function renderRecap() {
+    const el = $('recap-bar');
+    if (!el) return;
+    const today = Store.todayStr();
+    const dayOfMonth = parseInt(today.slice(8), 10);
+    if (month !== today.slice(0, 7) || dayOfMonth > 5) {
+      el.style.display = 'none';
+      return;
+    }
+    const lastM = shiftMonth(month, -1);
+    const prevList = Store.byMonth(lastM);
+    const prevSum = Store.sum(prevList);
+    if (!prevSum.expense) { el.style.display = 'none'; return; }
+    const cats = Store.byCategory(prevList, 'expense');
+    const top = cats[0];
+    const topPct = top && prevSum.expense ? Math.round(top.amount / prevSum.expense * 100) : 0;
+    el.textContent = '上月支出 ¥' + Store.fmtGroup(prevSum.expense) +
+      (top ? ' · 最多是「' + top.cat + '」' + topPct + '%' : '') + ' →';
+    el.dataset.month = lastM;
+    el.style.display = 'inline-flex';
+  }
+  if ($('recap-bar')) {
+    $('recap-bar').addEventListener('click', () => {
+      const m = $('recap-bar').dataset.month;
+      if (m) goStats(null, m);
+    });
+  }
+
   function renderBreakdown(list, totalExpense) {
     const cats = Store.byCategory(list);
     const box = $('breakdown');
@@ -297,7 +327,7 @@
     document.querySelectorAll('#bar i').forEach((el, i) => {
       el.addEventListener('click', () => {
         if (!segs[i]) return;
-        if (segs[i].merged) { toast('这一段是前 6 名之外的长尾合计，点图例里的分类看明细'); return; }
+        if (segs[i].merged) { goStats(null, month); return; }
         goStats(segs[i].cat, month);
       });
     });
@@ -431,13 +461,23 @@
 
   document.querySelectorAll('#st-seg button').forEach(b => b.addEventListener('click', () => {
     stPeriod = b.dataset.p;
+    if (statsDrill && statsDrill.dim === 'day') statsDrill = null;
     syncSeg();
     renderStats();
     buzz();
   }));
-  $('st-prev').addEventListener('click', () => { stShift(-1); renderStats(); buzz(); });
-  $('st-next').addEventListener('click', () => { stShift(1); renderStats(); buzz(); });
-  $('st-label').addEventListener('click', () => { stDate = Store.todayStr(); renderStats(); });
+  $('st-prev').addEventListener('click', () => {
+    if (statsDrill && statsDrill.dim === 'day') statsDrill = null;
+    stShift(-1); renderStats(); buzz();
+  });
+  $('st-next').addEventListener('click', () => {
+    if (statsDrill && statsDrill.dim === 'day') statsDrill = null;
+    stShift(1); renderStats(); buzz();
+  });
+  $('st-label').addEventListener('click', () => {
+    if (statsDrill && statsDrill.dim === 'day') statsDrill = null;
+    stDate = Store.todayStr(); renderStats();
+  });
 
   // 从记账页点构成条进来时，要把记账页正在看的那个月一起带过来 ——
   // 否则统计页会用它自己的周期锚点（默认是今天），你在 6 月点的那一段，
@@ -475,8 +515,51 @@
     //   是「支出/收入/结余」那一行从统计页删掉之后的残留。年视图下每渲染一次
     //   就白跑一遍全表 sum，删掉。）
 
-    // 分类 / 支付方式下钻（跟着当前周期走，v1.7.0 起两个维度都能下钻）
+    // 分类 / 支付方式 / 单日明细下钻（v1.8.0 起日历点日期直接看当天消费明细）
     if (statsDrill) {
+      const today = Store.todayStr();
+      const thisYear = today.slice(0, 4);
+
+      if (statsDrill.dim === 'day') {
+        const ds = statsDrill.name;
+        const rows = Store.search({ from: ds, to: ds });
+        const s = Store.sum(rows);
+        const title = (ds.slice(0, 4) !== thisYear ? ds.slice(0, 4) + '年 ' : '') + dayLabel(ds);
+        const sumParts = [rows.length + ' 笔'];
+        if (s.expense) sumParts.push('支出 ' + Store.fmtGroup(s.expense));
+        if (s.income) sumParts.push('收入 ' + Store.fmtGroup(s.income));
+
+        let html = '<button class="back-row" id="stats-back">‹ 返回 ' + stLabel() + ' 统计</button>' +
+          '<div class="sec-head"><span class="t">' + esc(title) + '</span>' +
+          '<span class="hint">' + sumParts.join(' · ') + '</span></div>';
+
+        if (!rows.length) {
+          html += '<div class="empty">这一天还没有消费记录</div>';
+        } else {
+          html += '<div class="cat-list">';
+          rows.forEach(x => {
+            const cls = x.type === 'income' ? ' income' : (x.type === 'void' ? ' void' : '');
+            const sign = x.type === 'income' ? '+' : '';
+            html += '<button class="cat-row plain day-detail-row" data-id="' + esc(x.id) + '">' +
+              '<span class="tm">' + esc(timeCell(x)) + '</span>' +
+              '<span class="nm"><span class="cat-nm">' + esc(x.cat) + '</span>' +
+              (x.note ? '<span class="note-txt">' + esc(x.note) + '</span>' : '') +
+              (x.account ? '<span class="pay-tag">' + esc(x.account) + '</span>' : '') +
+              '</span>' +
+              '<span class="amt' + cls + '">' + sign + Store.fmtGroup(x.amount) + '</span></button>';
+          });
+          html += '</div>';
+        }
+        const addLabel = ds === today ? '＋ 记 一 笔' : '＋ 补记这一天';
+        html += '<button class="add day-add" id="day-add-btn">' + addLabel + '</button>';
+        box.innerHTML = html;
+        $('stats-back').addEventListener('click', () => { statsDrill = null; renderStats(); });
+        box.querySelectorAll('.cat-row[data-id]').forEach(el =>
+          el.addEventListener('click', () => openEntry(el.dataset.id)));
+        $('day-add-btn').addEventListener('click', () => openEntry(null, ds));
+        return;
+      }
+
       // 下钻要跟着当前是「支出」还是「收入」走 —— 写死 expense 的话，
       // 在收入占比里点「工资」会显示「这个月没有「工资」的支出」（自相矛盾）。
       // 两边同名的分类（默认数据里「其他」就是）更隐蔽：会显示支出那几笔，
@@ -498,16 +581,19 @@
         '没有「' + esc(nm) + '」的' + (stKind === 'income' ? '收入' : '支出') + '</div>';
       rows.forEach(x => {
         // 跨年的记录补上年份：只看「01/05」分不清 2025 还是 2026。
-        const thisYear = Store.todayStr().slice(0, 4);
         const dstr = x.date.slice(0, 4) !== thisYear
           ? x.date.slice(2).replace(/-/g, '/')
           : x.date.slice(5).replace('-', '/');
+        const cls = x.type === 'income' ? ' income' : '';
+        const sign = x.type === 'income' ? '+' : '';
+        const payHtml = (statsDrill.dim === 'cat' && x.account)
+          ? '<span class="pay-tag">' + esc(x.account) + '</span>' : '';
         // 注意：这里的 class 必须是 "cat-row plain"。
         // 直接复用分类行的 4 列网格，会把备注挤进 10px 宽的第一列 —— 一个字都显示不全。
         html += '<button class="cat-row plain" data-id="' + esc(x.id) + '">' +
-          '<span class="nm">' + esc(x.note || x.cat) + '</span>' +
+          '<span class="nm"><span class="nm-txt">' + esc(x.note || x.cat) + '</span>' + payHtml + '</span>' +
           '<span class="pct">' + dstr + '</span>' +
-          '<span class="amt">' + Store.fmtGroup(x.amount) + '</span></button>';
+          '<span class="amt' + cls + '">' + sign + Store.fmtGroup(x.amount) + '</span></button>';
       });
       box.innerHTML = html;
       $('stats-back').addEventListener('click', () => { statsDrill = null; renderStats(); });
@@ -521,12 +607,29 @@
     // 两处都放是同一件事说两遍。真正需要收支的地方是每个格子里的那个数字。
     box.innerHTML = periodGridHTML(list) + breakdownHTML(list) + trendHTML();
 
+    // v1.8.0：点日历 / 周视图上的任意一天 → 看这一天的消费明细（明细页内保留补记入口）
     box.querySelectorAll('[data-date]').forEach(el =>
-      el.addEventListener('click', () => openEntry(null, el.dataset.date)));
+      el.addEventListener('click', () => {
+        statsDrill = { dim: 'day', name: el.dataset.date };
+        renderStats();
+      }));
     // 年视图点某个月 → 跳到那个月的月视图
     box.querySelectorAll('[data-month]').forEach(el =>
       el.addEventListener('click', () => {
         stPeriod = 'month'; stDate = el.dataset.month + '-01'; syncSeg(); renderStats();
+      }));
+    // 趋势柱状图可点击跳转对应周期
+    box.querySelectorAll('.tcol[data-tkey]').forEach(el =>
+      el.addEventListener('click', () => {
+        const k = el.dataset.tkey;
+        if (stPeriod === 'week') {
+          stDate = k;
+        } else if (stPeriod === 'year') {
+          stPeriod = 'month'; stDate = k + '-01'; syncSeg();
+        } else {
+          stDate = k + '-01';
+        }
+        renderStats(); buzz();
       }));
     box.querySelectorAll('.cat-row[data-cat]').forEach(el =>
       el.addEventListener('click', () => {
@@ -755,7 +858,7 @@
       // （年视图写「全 年 各 月」、月视图写「日 历」，都是跟的）
       const isThisWeek = weekStartOf(stDate) === weekStartOf(today);
       return '<div class="sec-head"><span class="t">' + (isThisWeek ? '本 周' : '那 一 周') + '</span>' +
-        '<span class="hint">' + filled + ' 天有记录 · ' + (7 - filled) + ' 天空白，点一天补记</span></div>' +
+        '<span class="hint">' + filled + ' 天有记录 · ' + (7 - filled) + ' 天空白，点一天看明细</span></div>' +
         '<div class="wk-grid">' + cells + '</div>';
     }
 
@@ -798,7 +901,7 @@
       .map(w => '<span class="cal-w">' + w + '</span>').join('');
 
     return '<div class="sec-head"><span class="t">日 历</span>' +
-      '<span class="hint">' + filled + ' 天有记录 · ' + (daysInMonth - filled) + ' 天空白，点一天补记</span></div>' +
+      '<span class="hint">' + filled + ' 天有记录 · ' + (daysInMonth - filled) + ' 天空白，点一天看明细</span></div>' +
       '<div class="cal">' + wk + cells + '</div>';
   }
 
@@ -854,7 +957,70 @@
         '<span class="pct">' + pct + '%</span></button>';
     }).join('');
 
-    return head + donutHTML(cats, total, kindName, subWord) + '<div class="cat-list">' + rows + '</div>';
+    return head + donutHTML(cats, total, kindName, subWord) + periodDeltaHTML(total) + '<div class="cat-list">' + rows + '</div>';
+  }
+
+  // 与上期对比（v1.8.0）：周比上周、月比上月、年比去年（当前周期自动对齐到同期）
+  function periodDeltaHTML(curVal) {
+    const today = Store.todayStr();
+    const kk = stKind === 'income' ? 'income' : 'expense';
+    const kindName = stKind === 'income' ? '收入' : '支出';
+    let prevFrom, prevTo, label, samePeriod = false;
+
+    if (stPeriod === 'week') {
+      const s0 = weekStartOf(stDate);
+      const curW = weekStartOf(today);
+      samePeriod = (s0 === curW);
+      prevFrom = shiftDays(s0, -7);
+      if (samePeriod) {
+        const diffDays = Math.max(0, Math.min(6, Math.round((new Date(today) - new Date(s0)) / 86400000)));
+        prevTo = shiftDays(prevFrom, diffDays);
+      } else {
+        prevTo = shiftDays(prevFrom, 6);
+      }
+      label = samePeriod ? '比上周同期' : '比上周';
+    } else if (stPeriod === 'year') {
+      const y = parseInt(stDate.slice(0, 4), 10);
+      const py = String(y - 1);
+      samePeriod = (String(y) === today.slice(0, 4));
+      prevFrom = py + '-01-01';
+      if (samePeriod) {
+        const md = today.slice(5);
+        // 闰年 02-29 对齐平年 02-28
+        const pm = parseInt(md.slice(0, 2), 10), pd = parseInt(md.slice(3), 10);
+        prevTo = makeDate(y - 1, pm, pd);
+      } else {
+        prevTo = py + '-12-31';
+      }
+      label = samePeriod ? '比去年同期' : '比去年';
+    } else {
+      const m0 = stDate.slice(0, 7);
+      const pm = shiftMonth(m0, -1);
+      samePeriod = (m0 === today.slice(0, 7));
+      prevFrom = pm + '-01';
+      if (samePeriod) {
+        const pParts = pm.split('-').map(Number);
+        prevTo = makeDate(pParts[0], pParts[1], parseInt(today.slice(8), 10));
+      } else {
+        prevTo = monthEnd(pm);
+      }
+      label = samePeriod ? '比上月同期' : '比上月';
+    }
+
+    const prevVal = Store.sum(Store.search({ from: prevFrom, to: prevTo }))[kk];
+    if (!prevVal) {
+      return '<div class="st-delta">' + label.replace('比', '') + '没有' + kindName + '记录</div>';
+    }
+    const diff = curVal - prevVal;
+    if (diff === 0) {
+      return '<div class="st-delta">和' + label.replace('比', '') + '一样</div>';
+    }
+    const pct = Math.round(Math.abs(diff) / prevVal * 1000) / 10;
+    const up = diff > 0;
+    // 支出：多了偏红、少了偏绿；收入：多了偏绿、少了偏红
+    const cls = kk === 'income' ? (up ? 'down' : 'up') : (up ? 'up' : 'down');
+    return '<div class="st-delta ' + cls + '"><b>' + label + (up ? '多' : '少') + ' ' +
+      Store.fmtGroup(Math.abs(diff)) + '</b><span class="pill">' + (up ? '+' : '−') + pct + '%</span></div>';
   }
 
   // 环形图：每一段用 stroke-dasharray 画在同一个圆上。
@@ -889,44 +1055,48 @@
       '<span class="dc-sub">' + cats.length + ' ' + (subWord || '个分类') + '</span></div></div>';
   }
 
-  // ③ 趋势：跟着周期走 —— 周看近 6 周、月看近 6 个月、年看全年 12 个月
+  // ③ 趋势：跟着周期与收支口径走 —— 周看近 6 周、月看近 6 个月、年看全年 12 个月（可点柱跳转）
   function trendHTML() {
     const data = trendData();
+    const isInc = stKind === 'income';
+    const kindTxt = isInc ? '收 入' : '支 出';
     let max = 0;
-    data.forEach(d => { if (d.expense > max) max = d.expense; });
+    data.forEach(d => { if (d.val > max) max = d.val; });
 
     const cols = data.map((d, i) => {
       // 柱高用固定像素算，不用百分比 —— 百分比在嵌套 flex 里容易出意外
-      const h = max ? Math.max(2, Math.round(d.expense / max * 72)) : 2;
+      const h = max ? Math.max(2, Math.round(d.val / max * 72)) : 2;
       // --i 是给入场动画排队的：柱子从左到右一根根立起来（见 app.css 的 barGrow）
-      return '<div class="tcol" title="' + d.key + '：' + Store.fmtGroup(d.expense) + '">' +
-        '<span class="tv">' + (d.expense ? Store.compactYuan(d.expense) : '') + '</span>' +
-        '<span class="tbar-wrap"><i class="tb' + (d.cur ? ' cur' : '') +
+      return '<button type="button" class="tcol' + (d.cur ? ' cur' : '') + '" data-tkey="' + esc(d.key) +
+        '" title="' + esc(d.key) + '：' + Store.fmtGroup(d.val) + '">' +
+        '<span class="tv">' + (d.val ? Store.compactYuan(d.val) : '') + '</span>' +
+        '<span class="tbar-wrap"><i class="tb' + (d.cur ? (isInc ? ' cur inc' : ' cur') : '') +
         '" style="height:' + h + 'px;--i:' + i + '"></i></span>' +
-        '<span class="tm">' + d.label + '</span></div>';
+        '<span class="tm">' + d.label + '</span></button>';
     }).join('');
 
-    const sumAll = data.reduce((a, d) => a + d.expense, 0);
-    const title = stPeriod === 'week' ? '近 6 周 支 出'
-      : stPeriod === 'year' ? '全 年 各 月 支 出' : '近 6 个 月 支 出';
+    const sumAll = data.reduce((a, d) => a + d.val, 0);
+    const title = stPeriod === 'week' ? '近 6 周 ' + kindTxt
+      : stPeriod === 'year' ? '全 年 各 月 ' + kindTxt : '近 6 个 月 ' + kindTxt;
     return '<div class="sec-head" style="margin-top:22px">' +
       '<span class="t">' + title + '</span>' +
-      '<span class="hint">合计 ' + Store.fmtGroup(sumAll) + '</span></div>' +
+      '<span class="hint">合计 ' + Store.fmtGroup(sumAll) + ' · 点柱跳转</span></div>' +
       '<div class="trend' + (data.length > 8 ? ' dense' : '') + '">' + cols + '</div>';
   }
 
   function trendData() {
     const out = [];
     const today = Store.todayStr();
+    const kk = stKind === 'income' ? 'income' : 'expense';
     if (stPeriod === 'week') {
-      const s0 = weekStartOf(stDate), curW = weekStartOf(today);
+      const s0 = weekStartOf(stDate);
       for (let i = 5; i >= 0; i--) {
         const s = shiftDays(s0, -7 * i), e = shiftDays(s, 6);
         out.push({
           key: s,
           label: parseInt(s.slice(5, 7), 10) + '/' + parseInt(s.slice(8), 10),
-          expense: Store.sum(Store.search({ from: s, to: e })).expense,
-          cur: s === curW
+          val: Store.sum(Store.search({ from: s, to: e }))[kk],
+          cur: s === s0
         });
       }
     } else if (stPeriod === 'year') {
@@ -935,7 +1105,7 @@
         const mm = y + '-' + String(m).padStart(2, '0');
         out.push({
           key: mm, label: m + '月',
-          expense: Store.sum(Store.search({ from: mm + '-01', to: monthEnd(mm) })).expense,
+          val: Store.sum(Store.search({ from: mm + '-01', to: monthEnd(mm) }))[kk],
           cur: today.slice(0, 7) === mm
         });
       }
@@ -945,8 +1115,8 @@
         const mm = Store.shiftMonth(m0, -i);
         out.push({
           key: mm, label: parseInt(mm.slice(5), 10) + '月',
-          expense: Store.sum(Store.search({ from: mm + '-01', to: monthEnd(mm) })).expense,
-          cur: today.slice(0, 7) === mm
+          val: Store.sum(Store.search({ from: mm + '-01', to: monthEnd(mm) }))[kk],
+          cur: mm === m0
         });
       }
     }
@@ -1036,7 +1206,7 @@
     window.addEventListener('resize', updateSheetHint);   // 横竖屏切换时也要重算
   })();
 
-  function openEntry(id, presetDate) {
+  function openEntry(id, presetDate, presetAccount) {
     clearTimeout(entryHideTimer);        // 关闭动画还没走完就重开，别被旧 timer 藏掉
     editingId = id || null;
     const s = Store.settings();
@@ -1049,11 +1219,12 @@
       expr = Store.fmt(r.amount);
     } else {
       const cat = (s.expenseCats[0] || '餐饮');
+      const keepAcc = presetAccount && s.accounts.indexOf(presetAccount) >= 0 ? presetAccount : '';
       draft = {
         type: 'expense',
         cat: cat,
-        account: s.lastAccountByCat[cat] || s.accounts[0] || '微信',
-        date: presetDate || today,          // 从日历点某一天进来时，日期就定在那天
+        account: keepAcc || s.lastAccountByCat[cat] || s.accounts[0] || '微信',
+        date: presetDate || today,          // 从日历明细补记或「再记一笔」时保留日期上下文
         note: ''
       };
       expr = '';
@@ -1286,8 +1457,32 @@
     expr += k;
     renderAmount();
   }
-  document.querySelectorAll('#pad .k').forEach(b =>
-    b.addEventListener('click', () => press(b.dataset.k)));
+  let delLongTimer = null, delLongFired = false;
+  document.querySelectorAll('#pad .k').forEach(b => {
+    if (b.dataset.k === 'del') {
+      const startHold = () => {
+        delLongFired = false;
+        clearTimeout(delLongTimer);
+        delLongTimer = setTimeout(() => {
+          delLongFired = true;
+          if (expr) { expr = ''; renderAmount(); buzz('MEDIUM'); }
+        }, 420);
+      };
+      const cancelHold = () => { clearTimeout(delLongTimer); };
+      b.addEventListener('touchstart', startHold, { passive: true });
+      b.addEventListener('touchend', cancelHold);
+      b.addEventListener('touchcancel', cancelHold);
+      b.addEventListener('mousedown', startHold);
+      b.addEventListener('mouseup', cancelHold);
+      b.addEventListener('mouseleave', cancelHold);
+      b.addEventListener('click', () => {
+        if (delLongFired) { delLongFired = false; return; }
+        press('del');
+      });
+    } else {
+      b.addEventListener('click', () => press(b.dataset.k));
+    }
+  });
 
   // 表达式求值 → 返回「分」
   function evalExpr(e) {
@@ -1432,7 +1627,7 @@
         toast('保存失败：存储空间可能满了，先导出备份');
       } else {
         showBarUnlessUndo('已记下 ' + Store.fmtGroup(saved.amount) + (saved.note ? ' · ' + saved.note : ''),
-          '再记一笔', () => openEntry(null), 5000);
+          '再记一笔', () => openEntry(null, saved.date, saved.account), 5000, 'redo');
       }
     }
   }
@@ -1868,12 +2063,21 @@
     renderResults();
   }
 
+  let srSort = 'date'; // 'date' | 'amount'
+  function syncClearBtn() {
+    const btn = $('sr-clear');
+    if (btn) btn.classList.toggle('show', !!$('sr-q').value);
+  }
   function renderResults() {
+    syncClearBtn();
     const r = srRange();
-    const list = Store.search({
+    const rawList = Store.search({
       q: $('sr-q').value, type: srF.type, cat: srF.cat, pay: srF.pay,
       min: srF.min, from: r.from, to: r.to
     });
+    const list = srSort === 'amount'
+      ? rawList.slice().sort((a, b) => b.amount - a.amount || (b.date + (b.time || '')).localeCompare(a.date + (a.time || '')))
+      : rawList;
     const s = Store.sum(list);
 
     // 合计行
@@ -1909,7 +2113,8 @@
       return '<button class="sr-row" data-id="' + esc(r2.id) + '">' +
         '<span class="dt">' + dstr + '</span>' +
         '<span class="mid"><span class="cat">' + esc(r2.cat) + '</span>' +
-        (r2.note ? '<span class="note">' + esc(r2.note) + '</span>' : '') + '</span>' +
+        (r2.note ? '<span class="note">' + esc(r2.note) + '</span>' : '') +
+        (r2.account ? '<span class="sr-pay">' + esc(r2.account) + '</span>' : '') + '</span>' +
         '<span class="amt' + cls + '">' + sign + Store.fmtGroup(r2.amount) + '</span></button>';
     }).join('');
 
@@ -1918,10 +2123,29 @@
   }
 
   $('sr-q').addEventListener('input', () => {
+    syncClearBtn();
     syncResetBtn();                             // 一开始打字，按钮就该亮起来
     clearTimeout(srTimer);
     srTimer = setTimeout(renderResults, 160);   // 打字时不要每敲一下就全量搜
   });
+  if ($('sr-clear')) {
+    $('sr-clear').addEventListener('click', () => {
+      $('sr-q').value = '';
+      syncClearBtn();
+      syncResetBtn();
+      renderResults();
+      $('sr-q').focus();
+    });
+  }
+  if ($('sr-sort')) {
+    $('sr-sort').addEventListener('click', () => {
+      srSort = srSort === 'date' ? 'amount' : 'date';
+      $('sr-sort').textContent = srSort === 'amount' ? '按金额 ↓' : '按时间 ↓';
+      $('sr-sort').classList.toggle('on', srSort === 'amount');
+      renderResults();
+      buzz();
+    });
+  }
   $('sr-toggle').addEventListener('click', () => {
     $('sr-panel').classList.toggle('open');
     $('sr-toggle').classList.toggle('open');
@@ -1938,6 +2162,9 @@
     $('sr-q').value = '';
     srTime.key = 'all'; srTime.from = ''; srTime.to = '';
     srF.type = 'all'; srF.cat = '*'; srF.pay = '*'; srF.min = 0;
+    srSort = 'date';
+    if ($('sr-sort')) { $('sr-sort').textContent = '按时间 ↓'; $('sr-sort').classList.remove('on'); }
+    syncClearBtn();
     renderSearch();          // 它内部会调 renderResults，也顺带刷新按钮状态
   });
 

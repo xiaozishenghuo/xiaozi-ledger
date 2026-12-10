@@ -23,7 +23,7 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="apple-mobile-web-app-title" content="小资记账">
 
-<link rel="stylesheet" href="app.css?v=36">
+<link rel="stylesheet" href="app.css?v=38">
 </head>
 <body>
 
@@ -54,29 +54,33 @@
     </span>
   </div>
 
-  <div class="summary">
-    <div class="label">本 月 支 出</div>
-    <div class="total" id="total"><span class="cur">¥</span>0<span class="dec">.00</span></div>
-    <div class="closeline"></div>
-    <div class="meta">
-      <span>收入 <span id="sum-income">0.00</span></span>
-      <span>结余 <span id="sum-net">0.00</span></span>
-    </div>
-    <div class="delta" id="delta"></div>
-    <!-- 累计 / 连续记账天数（v1.7.0）。显示与否是口味问题 → 设置页「记账天数」开关 -->
-    <div class="streakline" id="streakline"></div>
+  <div class="ledger-scroll" id="ledger-scroll">
+    <div class="summary">
+      <div class="label">本 月 支 出</div>
+      <div class="total" id="total"><span class="cur">¥</span>0<span class="dec">.00</span></div>
+      <div class="closeline"></div>
+      <div class="meta">
+        <span>收入 <span id="sum-income">0.00</span></span>
+        <span>结余 <span id="sum-net">0.00</span></span>
+      </div>
+      <div class="delta" id="delta"></div>
+      <!-- 累计 / 连续记账天数（v1.7.0）。显示与否是口味问题 → 设置页「记账天数」开关 -->
+      <div class="streakline" id="streakline"></div>
+      <!-- 月初一句回顾（v1.8.0）：每月 1-5 号轻提示上月支出，点进上月统计 -->
+      <button class="recap-bar" id="recap-bar" style="display:none"></button>
 
-    <div class="breakdown" id="breakdown">
-      <div class="bd-head"><span class="t">分 类 构 成</span><span class="hint">点任一段看明细 →</span></div>
-      <div class="bar" id="bar"></div>
-      <div class="legend" id="legend"></div>
+      <div class="breakdown" id="breakdown">
+        <div class="bd-head"><span class="t">分 类 构 成</span><span class="hint">点任一段看明细 →</span></div>
+        <div class="bar" id="bar"></div>
+        <div class="legend" id="legend"></div>
+      </div>
     </div>
+
+    <button class="add" id="btn-add">＋ 记 一 笔</button>
+
+    <div class="colhead"><span>日期</span><span>事由</span><span>金额</span></div>
+    <div class="list" id="list"></div>
   </div>
-
-  <button class="add" id="btn-add">＋ 记 一 笔</button>
-
-  <div class="colhead"><span>日期</span><span>事由</span><span>金额</span></div>
-  <div class="list" id="list"></div>
 
   <button class="backup-hint" id="backup-hint" style="display:none"></button>
 
@@ -127,6 +131,7 @@
   <div class="sr-bar">
     <input id="sr-q" type="search" placeholder="搜备注、分类、支付方式、金额…"
            autocomplete="off" autocorrect="off" spellcheck="false">
+    <button class="sr-clear" id="sr-clear" type="button" aria-label="清除关键词">×</button>
   </div>
 
   <button class="sr-toggle" id="sr-toggle">
@@ -146,7 +151,7 @@
     <div class="sr-group"><span class="sr-label">金额</span><div class="sr-chips" id="sr-amt"></div></div>
   </div>
 
-  <div class="sr-sum" id="sr-sum"></div>
+  <div class="sr-sum-bar"><div class="sr-sum" id="sr-sum"></div><button class="sr-sort" id="sr-sort" type="button">按时间 ↓</button></div>
   <div class="sr-results" id="sr-results"></div>
 
   <nav class="tabs">
@@ -215,7 +220,7 @@
   <div class="pad" id="pad">
     <div class="keys">
       <button class="k" data-k="7">7</button><button class="k" data-k="8">8</button>
-      <button class="k" data-k="9">9</button><button class="k del" data-k="del">⌫</button>
+      <button class="k" data-k="9">9</button><button class="k del" data-k="del" title="退格（长按清空）">⌫</button>
       <button class="k" data-k="4">4</button><button class="k" data-k="5">5</button>
       <button class="k" data-k="6">6</button><button class="k op" data-k="÷">÷</button>
       <button class="k" data-k="1">1</button><button class="k" data-k="2">2</button>
@@ -353,8 +358,8 @@
     <button class="mbtn" id="bk-mark">我已经把备份发出去了</button>
 
     <p class="note">
-      备份文件<strong>必须发到微信</strong>才算真的存下来。<br>
-      留在手机里的话，卸载 App 会连它一起删掉。
+      备份文件<strong>必须发到微信</strong>（iPhone 也可存到「文件」App）才算真的存下来。<br>
+      留在 App 里的话，卸载会连它一起删掉。
     </p>
 
     <button class="mbtn ghost" id="bk-close">关闭</button>
@@ -362,7 +367,7 @@
 </div>
 <input type="file" id="import-file" accept=".json,application/json,text/plain" style="display:none">
 
-<script src="store.js?v=36"></script>
-<script src="app.js?v=36"></script>
+<script src="store.js?v=38"></script>
+<script src="app.js?v=38"></script>
 </body>
 </html>

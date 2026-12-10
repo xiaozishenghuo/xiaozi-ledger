@@ -255,6 +255,11 @@ body{
 .delta.down b{color:var(--green)}
 /* 累计 / 连续记账天数（v1.7.0）：比 .delta 再淡一档 —— 它是背景信息，不该抢金额的视觉 */
 .streakline{margin-top:5px;font-size:calc(11.5px * var(--fs,1));color:var(--ink3);font-variant-numeric:tabular-nums}
+.recap-bar{display:inline-flex;align-items:center;gap:4px;margin-top:7px;padding:4px 9px;
+  border:1px solid var(--rule2);border-radius:2px;background:var(--chipbg);color:var(--ink2);
+  font-family:inherit;font-size:calc(11.5px * var(--fs,1));cursor:pointer;text-align:left;
+  font-variant-numeric:tabular-nums;max-width:100%}
+.recap-bar:active{background:var(--hover);color:var(--ink)}
 .pill{font-size:calc(11px * var(--fs,1));padding:2px 7px;border:1px solid var(--rule);border-radius:2px;
   color:var(--ink3);font-variant-numeric:tabular-nums}
 
@@ -263,19 +268,21 @@ body{
 .bd-head{display:flex;align-items:baseline;justify-content:space-between;margin-bottom:8px}
 .bd-head .t{font-size:calc(10.5px * var(--fs,1));color:var(--ink3);letter-spacing:.2em}
 .bd-head .hint{font-size:calc(10.5px * var(--fs,1));color:var(--ink3)}
-.bar{display:flex;height:9px;gap:2px}
-.bar i{display:block;height:100%;flex:0 0 auto}
+.bar{display:flex;height:33px;padding:12px 0;margin:-12px 0;gap:2px}
+.bar i{display:block;height:100%;flex:0 0 auto;cursor:pointer}
 .bar i:first-child{border-radius:1px 0 0 1px}
 .bar i:last-child{border-radius:0 1px 1px 0}
 .legend{display:flex;flex-wrap:wrap;gap:6px 15px;margin-top:10px}
-.legend span{display:flex;align-items:center;gap:6px;font-size:calc(11.5px * var(--fs,1));color:var(--ink2);
-  font-variant-numeric:tabular-nums}
+.legend > span{display:flex;align-items:center;gap:6px;font-size:calc(11.5px * var(--fs,1));color:var(--ink2);
+  font-variant-numeric:tabular-nums;cursor:pointer;padding:2px 4px;margin:-2px -4px;border-radius:2px;
+  transition:background .12s}
+.legend > span:active{background:var(--hover)}
 .legend .dot{width:7px;height:7px;flex:0 0 auto;border-radius:1px}
 .legend .nm{font-family:var(--serif);font-size:calc(12px * var(--fs,1));color:var(--ink)}
 .legend .pc{color:var(--ink3);font-size:calc(10.5px * var(--fs,1))}
 
 /* ---------- 记一笔 ---------- */
-.add{margin:14px 20px 0;height:50px;border:1px solid var(--ink);background:transparent;color:var(--ink);
+.add{width:calc(100% - 40px);margin:14px 20px 0;height:50px;border:1px solid var(--ink);background:transparent;color:var(--ink);
   font-family:var(--serif);font-size:calc(16px * var(--fs,1));letter-spacing:.18em;cursor:pointer;border-radius:2px;
   display:flex;align-items:center;justify-content:center;flex:0 0 auto;
   transition:background .15s,color .15s}
@@ -287,7 +294,8 @@ body{
   font-size:calc(10.5px * var(--fs,1));color:var(--ink3);letter-spacing:.2em;border-bottom:1px solid var(--rule);
   flex:0 0 auto}
 .colhead span:last-child{text-align:right}
-.list{flex:1 1 auto;overflow-y:auto;-webkit-overflow-scrolling:touch;padding-bottom:12px}
+.ledger-scroll{flex:1 1 auto;overflow-y:auto;-webkit-overflow-scrolling:touch;padding-bottom:12px}
+.list{flex:0 0 auto}
 .day{border-bottom:1px solid var(--rule)}
 /* 日期头横跨整行，不能塞进 50px 的日期列 —— 塞进去「9月14日 周一」会被折成两行。
 
@@ -509,16 +517,35 @@ body{
 /* 下钻明细行：只有「备注 / 日期 / 金额」三个元素，所以用 3 列。
    套用上面分类行的 4 列网格会把备注挤进 10px 宽的第一列，一个字都显示不全。 */
 .cat-row.plain{grid-template-columns:1fr auto auto;gap:12px;background:none}
-.cat-row.plain .nm{font-family:var(--sans);font-size:calc(13.5px * var(--fs,1));color:var(--ink)}
+.cat-row.plain .nm{font-family:var(--sans);font-size:calc(13.5px * var(--fs,1));color:var(--ink);
+  display:flex;align-items:baseline;gap:6px;min-width:0}
+.cat-row.plain .nm-txt{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.cat-row.plain .pay-tag{font-size:calc(10.5px * var(--fs,1));color:var(--ink3);flex:0 0 auto}
 .cat-row.plain .amt{color:var(--seal)}
+.cat-row.plain .amt.income{color:var(--green)}
+.cat-row.plain .amt.void{color:var(--ink3);text-decoration:line-through;text-decoration-color:var(--rule)}
+.day-detail-row{grid-template-columns:44px minmax(0,1fr) auto;gap:10px}
+.day-detail-row .tm{font-size:calc(11px * var(--fs,1));color:var(--ink3);font-variant-numeric:tabular-nums}
+.day-detail-row .cat-nm{font-family:var(--serif);font-size:calc(14px * var(--fs,1));color:var(--ink);flex:0 0 auto}
+.day-detail-row .note-txt{font-size:calc(11.5px * var(--fs,1));color:var(--ink3);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.day-add{margin:18px 0 6px;width:100%}
+.st-delta{display:flex;align-items:center;justify-content:center;gap:7px;margin:-4px 0 12px;
+  font-size:calc(12px * var(--fs,1));color:var(--ink2);font-variant-numeric:tabular-nums}
+.st-delta b{font-weight:500}
+.st-delta.up b{color:var(--seal)}
+.st-delta.down b{color:var(--green)}
 
 /* ---------- 近 6 个月趋势 ---------- */
 .trend{display:flex;align-items:flex-end;gap:4px;padding-top:4px}
-.tcol{flex:1;min-width:0;display:flex;flex-direction:column;align-items:center;gap:4px}
+.tcol{flex:1;min-width:0;display:flex;flex-direction:column;align-items:center;gap:4px;
+  background:none;border:none;padding:4px 0;margin:-4px 0;font-family:inherit;cursor:pointer;border-radius:2px}
+.tcol:active{background:var(--hover)}
 .tcol .tv{font-size:calc(9.5px * var(--fs,1));color:var(--ink3);font-variant-numeric:tabular-nums;min-height:13px}
 .tbar-wrap{height:72px;display:flex;align-items:flex-end;justify-content:center;width:100%}
 .tcol .tb{display:block;width:62%;background:var(--bar);border-radius:1px 1px 0 0;min-height:2px}
 .tcol .tb.cur{background:var(--seal)}
+.tcol .tb.cur.inc{background:var(--green)}
+.tcol.cur .tm{color:var(--ink);font-weight:600}
 .tcol .tm{font-size:calc(10.5px * var(--fs,1));color:var(--ink3);font-variant-numeric:tabular-nums}
 /* 12 根柱子（年报）时把字缩小、间距收窄，不然标签会挤在一起 */
 .trend.dense{gap:2px}
@@ -592,10 +619,15 @@ input{-webkit-user-select:text;user-select:text}
 /* ============================================================
    搜索页
    ============================================================ */
-.sr-bar{padding:6px 20px 0;flex:0 0 auto}
-#sr-q{width:100%;padding:11px 14px;border:1px solid var(--rule2);border-radius:3px;
+.sr-bar{padding:6px 20px 0;flex:0 0 auto;position:relative}
+#sr-q{width:100%;padding:11px 36px 11px 14px;border:1px solid var(--rule2);border-radius:3px;
   font-family:inherit;font-size:calc(15px * var(--fs,1));color:var(--ink);background:var(--field);outline:none;
   -webkit-appearance:none;appearance:none}
+.sr-clear{position:absolute;right:24px;top:calc(50% + 3px);transform:translateY(-50%);
+  width:28px;height:28px;border:none;background:none;color:var(--ink3);font-size:calc(18px * var(--fs,1));
+  line-height:1;cursor:pointer;display:none;align-items:center;justify-content:center;border-radius:50%}
+.sr-clear.show{display:flex}
+.sr-clear:active{background:var(--hover);color:var(--ink)}
 #sr-q:focus{border-color:var(--ink);background:var(--field-focus)}
 #sr-q::placeholder{color:var(--ink3);font-size:calc(13.5px * var(--fs,1))}
 #sr-q::-webkit-search-cancel-button{-webkit-appearance:none}
@@ -625,9 +657,13 @@ input{-webkit-user-select:text;user-select:text}
 .sr-date-btn.set{color:var(--ink);border-color:var(--ink);background:var(--field-focus)}
 .sr-dash{color:var(--ink3);font-size:calc(12px * var(--fs,1))}
 
-.sr-sum{flex:0 0 auto;padding:10px 20px 8px;font-size:calc(12.5px * var(--fs,1));color:var(--ink2);
-  border-bottom:1px solid var(--rule);font-variant-numeric:tabular-nums}
+.sr-sum-bar{flex:0 0 auto;display:flex;align-items:center;justify-content:space-between;gap:8px;
+  padding:8px 20px;border-bottom:1px solid var(--rule)}
+.sr-sum{flex:1;min-width:0;font-size:calc(12.5px * var(--fs,1));color:var(--ink2);font-variant-numeric:tabular-nums}
 .sr-sum b{color:var(--ink);font-weight:600}
+.sr-sort{flex:0 0 auto;border:1px solid var(--rule2);background:none;border-radius:2px;
+  font-family:inherit;font-size:calc(11.5px * var(--fs,1));color:var(--ink2);padding:4px 9px;cursor:pointer;white-space:nowrap}
+.sr-sort:active{background:var(--hover)}
 .sr-results{flex:1 1 auto;overflow-y:auto;-webkit-overflow-scrolling:touch}
 
 /* 结果行：跨月份，所以每行都带日期 */
@@ -640,6 +676,7 @@ input{-webkit-user-select:text;user-select:text}
 .sr-row .mid{min-width:0;display:flex;align-items:baseline;gap:7px;overflow:hidden}
 .sr-row .cat{font-family:var(--serif);font-size:calc(14px * var(--fs,1));flex:0 0 auto}
 .sr-row .note{font-size:calc(11.5px * var(--fs,1));color:var(--ink3);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sr-row .sr-pay{font-size:calc(10.5px * var(--fs,1));color:var(--ink3);opacity:.85;flex:0 0 auto;white-space:nowrap}
 .sr-row .amt{text-align:right;font-size:calc(14.5px * var(--fs,1));font-variant-numeric:tabular-nums;color:var(--seal);
   white-space:nowrap}
 .sr-row .amt.income{color:var(--green)}
@@ -803,7 +840,11 @@ input{-webkit-user-select:text;user-select:text}
 :root[data-elder="1"] #set-close,
 :root[data-elder="1"] #st-prev,
 :root[data-elder="1"] #st-next,
-:root[data-elder="1"] #undo-btn{min-height:44px;min-width:44px}
+:root[data-elder="1"] #undo-btn,
+:root[data-elder="1"] .sr-clear,
+:root[data-elder="1"] .sr-sort{min-height:44px;min-width:44px}
+:root[data-elder="1"] .bar{height:42px;padding:16px 0;margin:-16px 0}
+:root[data-elder="1"] .recap-bar{padding:8px 11px}
 /* 下面这些的点击目标原本只有 ~22px 高，远低于 44px 的可点推荐值 */
 :root[data-elder="1"] .chip{padding:7px 11px}
 :root[data-elder="1"] .set-chip{padding:8px 12px}
