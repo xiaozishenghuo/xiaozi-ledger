@@ -39,6 +39,7 @@
   --toastink:#FAF7F0;
   --toastline:transparent;
   --rowbar:rgba(35,32,27,.055);  /* 分类行里那层按比例铺的底纹 */
+  --heat1:rgba(168,52,42,.055); --heat2:rgba(168,52,42,.115); --heat3:rgba(168,52,42,.19);
   --sans:-apple-system,"PingFang SC","HarmonyOS Sans SC","MiSans","Microsoft YaHei",sans-serif;
   --serif:"Songti SC","Noto Serif CJK SC","Source Han Serif SC","SimSun",serif;
   /* 分类构成条的墨阶：占比越大越浓，最大的一项用印泥红。
@@ -84,6 +85,7 @@
   --toastink:#F2EDE2;
   --toastline:rgba(255,250,240,.14);
   --rowbar:rgba(250,247,240,.07);   /* 深底上要用浅色底纹才看得见 */
+  --heat1:rgba(212,98,90,.09); --heat2:rgba(212,98,90,.17); --heat3:rgba(212,98,90,.27);
   /* 深底上「浓淡」的方向要反过来：占比越大越亮。
      s5/s6 同样要满足图形 ≥3:1（原 #5A5445 / #423C31 只有 2.42 / 1.67）。 */
   --s1:#D4625A; --s2:#CFC7B6; --s3:#A79E8F; --s4:#7E776A; --s5:#7A7263; --s6:#6E6656;
@@ -104,6 +106,7 @@
     --dangerline:#5A3A34; --dangerbg:#2E1E1A; --primary-active:#E4DED2; --preview-bg:#0E0D09;
     --undo-accent:#A8342A; --toastbg:rgba(58,54,46,.96); --toastink:#F2EDE2;
     --toastline:rgba(255,250,240,.14); --rowbar:rgba(250,247,240,.07);
+    --heat1:rgba(212,98,90,.09); --heat2:rgba(212,98,90,.17); --heat3:rgba(212,98,90,.27);
     --s1:#D4625A; --s2:#CFC7B6; --s3:#A79E8F; --s4:#7E776A; --s5:#7A7263; --s6:#6E6656;
   }
 }
@@ -413,12 +416,34 @@ body{
 /* 自绘键盘 */
 .pad{flex:0 0 auto;background:var(--padbg);border-top:1px solid var(--rule2);padding:7px 7px 9px}
 .pad .keys{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
-.pad .k{height:50px;background:var(--surface);border:1px solid var(--hover);border-radius:3px;
+.pad .k{height:50px;background:var(--surface);border:1px solid var(--rule);border-radius:4px;
+  box-shadow:0 1px 0 var(--rule2);
   display:flex;align-items:center;justify-content:center;font-size:calc(21px * var(--fs,1));font-variant-numeric:tabular-nums;
-  font-weight:500;cursor:pointer;font-family:inherit;color:var(--ink)}
-.pad .k:active{background:var(--chipbg)}
-.pad .k.op{font-size:calc(19px * var(--fs,1));color:var(--seal)}
-.pad .k.del{font-size:calc(16px * var(--fs,1));color:var(--ink2)}
+  font-weight:500;cursor:pointer;font-family:inherit;color:var(--ink);
+  transition:transform .06s,box-shadow .06s,background .08s}
+.pad .k:active{background:var(--chipbg);transform:translateY(1px);box-shadow:none}
+.pad .k.op{font-size:calc(19px * var(--fs,1));color:var(--seal);background:var(--chipbg);border-color:var(--rule2)}
+.pad .k.op:active{background:var(--hover)}
+.pad .k.del{font-size:calc(16px * var(--fs,1));color:var(--ink2);background:var(--chipbg);border-color:var(--rule2)}
+.pad .k.del:active{background:var(--hover)}
+/* 数字键盘排列（v1.8.1）：默认 7 在上（计算器式），选 phone 时 1 在上（拨号式）。
+   用 CSS Grid order 互换 1-2-3 与 7-8-9 两行，不动 DOM，事件绑定和长按退格零影响。 */
+:root[data-pad="phone"] .pad .k[data-k="1"]{order:1}
+:root[data-pad="phone"] .pad .k[data-k="2"]{order:2}
+:root[data-pad="phone"] .pad .k[data-k="3"]{order:3}
+:root[data-pad="phone"] .pad .k[data-k="del"]{order:4}
+:root[data-pad="phone"] .pad .k[data-k="4"]{order:5}
+:root[data-pad="phone"] .pad .k[data-k="5"]{order:6}
+:root[data-pad="phone"] .pad .k[data-k="6"]{order:7}
+:root[data-pad="phone"] .pad .k[data-k="÷"]{order:8}
+:root[data-pad="phone"] .pad .k[data-k="7"]{order:9}
+:root[data-pad="phone"] .pad .k[data-k="8"]{order:10}
+:root[data-pad="phone"] .pad .k[data-k="9"]{order:11}
+:root[data-pad="phone"] .pad .k[data-k="×"]{order:12}
+:root[data-pad="phone"] .pad .k[data-k="."]{order:13}
+:root[data-pad="phone"] .pad .k[data-k="0"]{order:14}
+:root[data-pad="phone"] .pad .k[data-k="-"]{order:15}
+:root[data-pad="phone"] .pad .k[data-k="+"]{order:16}
 /* 保存按钮独立于键盘：点备注时自绘键盘要让位给系统键盘，
    它必须还留在屏幕上（这是真实踩过的坑）。
    底部安全区由它自己撑起来，背景一路铺到屏幕底，避免出现三段拼色。 */
@@ -493,6 +518,9 @@ body{
 .cal-cell .v{font-size:calc(10.5px * var(--fs,1));color:var(--ink2);font-variant-numeric:tabular-nums;line-height:1.35;
   max-width:100%;overflow:hidden;white-space:nowrap}
 .cal-cell.has .d{color:var(--ink);font-weight:600}
+.cal-cell.heat-1,.grid-cell.heat-1{background:var(--heat1)}
+.cal-cell.heat-2,.grid-cell.heat-2{background:var(--heat2)}
+.cal-cell.heat-3,.grid-cell.heat-3{background:var(--heat3)}
 .cal-cell.today{box-shadow:inset 0 -2px 0 var(--seal)}
 .cal-cell.today .d{color:var(--seal)}
 
@@ -520,14 +548,15 @@ body{
 .cat-row.plain .nm{font-family:var(--sans);font-size:calc(13.5px * var(--fs,1));color:var(--ink);
   display:flex;align-items:baseline;gap:6px;min-width:0}
 .cat-row.plain .nm-txt{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.cat-row.plain .pay-tag{font-size:calc(10.5px * var(--fs,1));color:var(--ink3);flex:0 0 auto}
+.cat-row.plain .pay-tag{font-size:calc(10.5px * var(--fs,1));color:var(--ink3);opacity:.72;
+  flex:0 0 auto;margin-left:auto;padding-left:6px;white-space:nowrap}
 .cat-row.plain .amt{color:var(--seal)}
 .cat-row.plain .amt.income{color:var(--green)}
 .cat-row.plain .amt.void{color:var(--ink3);text-decoration:line-through;text-decoration-color:var(--rule)}
-.day-detail-row{grid-template-columns:44px minmax(0,1fr) auto;gap:10px}
+.cat-row.plain.day-detail-row{grid-template-columns:44px minmax(0,1fr) auto;gap:10px}
 .day-detail-row .tm{font-size:calc(11px * var(--fs,1));color:var(--ink3);font-variant-numeric:tabular-nums}
 .day-detail-row .cat-nm{font-family:var(--serif);font-size:calc(14px * var(--fs,1));color:var(--ink);flex:0 0 auto}
-.day-detail-row .note-txt{font-size:calc(11.5px * var(--fs,1));color:var(--ink3);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.day-detail-row .note-txt{font-size:calc(12.5px * var(--fs,1));color:var(--ink2);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .day-add{margin:18px 0 6px;width:100%}
 .st-delta{display:flex;align-items:center;justify-content:center;gap:7px;margin:-4px 0 12px;
   font-size:calc(12px * var(--fs,1));color:var(--ink2);font-variant-numeric:tabular-nums}
@@ -666,17 +695,18 @@ input{-webkit-user-select:text;user-select:text}
 .sr-sort:active{background:var(--hover)}
 .sr-results{flex:1 1 auto;overflow-y:auto;-webkit-overflow-scrolling:touch}
 
-/* 结果行：跨月份，所以每行都带日期 */
-.sr-row{display:grid;grid-template-columns:44px minmax(0,1fr) minmax(92px,auto);gap:10px;align-items:baseline;
+/* 结果行：跨月份，所以每行都带日期（左列留足跨年 25/12/31 宽度，防撞字） */
+.sr-row{display:grid;grid-template-columns:52px minmax(0,1fr) minmax(92px,auto);gap:10px;align-items:baseline;
   padding:11px 20px;border-bottom:1px solid var(--rule);cursor:pointer;
   background:none;border-left:none;border-right:none;border-top:none;
   width:100%;text-align:left;font-family:inherit}
 .sr-row:active{background:var(--hover)}
-.sr-row .dt{font-size:calc(11px * var(--fs,1));color:var(--ink3);font-variant-numeric:tabular-nums;line-height:1.35}
+.sr-row .dt{font-size:calc(11px * var(--fs,1));color:var(--ink3);font-variant-numeric:tabular-nums;line-height:1.35;white-space:nowrap}
 .sr-row .mid{min-width:0;display:flex;align-items:baseline;gap:7px;overflow:hidden}
 .sr-row .cat{font-family:var(--serif);font-size:calc(14px * var(--fs,1));flex:0 0 auto}
-.sr-row .note{font-size:calc(11.5px * var(--fs,1));color:var(--ink3);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.sr-row .sr-pay{font-size:calc(10.5px * var(--fs,1));color:var(--ink3);opacity:.85;flex:0 0 auto;white-space:nowrap}
+.sr-row .note{font-size:calc(12.5px * var(--fs,1));color:var(--ink2);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sr-row .sr-pay{font-size:calc(10.5px * var(--fs,1));color:var(--ink3);opacity:.72;
+  flex:0 0 auto;margin-left:auto;padding-left:6px;white-space:nowrap}
 .sr-row .amt{text-align:right;font-size:calc(14.5px * var(--fs,1));font-variant-numeric:tabular-nums;color:var(--seal);
   white-space:nowrap}
 .sr-row .amt.income{color:var(--green)}
@@ -826,6 +856,8 @@ input{-webkit-user-select:text;user-select:text}
 :root[data-elder="1"] .row{grid-template-columns:54px 1fr 114px;padding:11px 20px}
 /* 表头要跟着行一起变，否则事由列起点差 4px、金额列宽差 20px（第三轮审查 🟡 C29） */
 :root[data-elder="1"] .colhead{grid-template-columns:54px minmax(0,1fr) 114px}
+:root[data-elder="1"] .cat-row.plain.day-detail-row{grid-template-columns:56px minmax(0,1fr) auto}
+:root[data-elder="1"] .sr-row{grid-template-columns:74px minmax(0,1fr) minmax(92px,auto)}
 /* 触控目标：44px 是移动端推荐下限。长辈模式统一兜到 44 —— 以前多数只有 31–40px，
    设置/撤销/上下月这些最常点的尤其小（第三轮审查 🟠 B19）。 */
 :root[data-elder="1"] .chip,
@@ -894,7 +926,7 @@ input{-webkit-user-select:text;user-select:text}
   .caret,.donut-wrap,.tcol .tb,.cal-cell,.grid-cell{animation:none}
   .view,.view.tabpage,.tab-ink{transition:none}
   /* 其余零碎过渡（撤销条 / 按钮 / 行 / 提示）也一起关掉 —— 第三轮审查 🟡 C32 */
-  .undo,.undo.show,.add,.row,.sr-row,.mgr-row,.toast,.chip,.set-chip,.sr-chip,.g,.modal .mbtn{transition:none}
+  .undo,.undo.show,.add,.row,.sr-row,.mgr-row,.toast,.chip,.set-chip,.sr-chip,.g,.modal .mbtn,.pad .k,.legend > span{transition:none}
 }
 
 /* ============================================================

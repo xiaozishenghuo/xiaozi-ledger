@@ -55,7 +55,7 @@
   const isNative = Store.isNative;
   // 版本号：设置页底部会显示它，方便确认手机上装的到底是哪一版。
   // 改版本时这三处要一起改：这里、package.json、android/app/build.gradle。
-  const APP_VERSION = '1.8.0';
+  const APP_VERSION = '1.8.1';
 
   const Haptics = isNative && window.Capacitor.Plugins.Haptics;
 
@@ -79,6 +79,7 @@
       if (p && typeof p.catch === 'function') p.catch(function () {});
     } catch (e) {}
   }
+
 
   function toast(msg, ms) {
     const t = $('toast');
@@ -388,7 +389,7 @@
   /* ---------------------------------------------------------
      统计页：周 / 月 / 年 三种尺度 + 占比图（环形图或构成条，设置里选）+ 趋势
      --------------------------------------------------------- */
-  let statsDrill = null;                  // 下钻：{ dim:'cat'|'pay', name }（v1.7.0 起分类/支付方式都能下钻）
+  let statsDrill = null;                  // 下钻：{ dim:'cat'|'pay'|'day', name }（v1.8.0 起支持单日明细下钻）
   let stPeriod = 'month';                 // week | month | year
   let stDate = Store.todayStr();          // 当前查看周期里的任意一天（导航的锚点）
   let stKind = 'expense';                 // 占比图看支出还是收入
@@ -841,16 +842,28 @@
     const today = Store.todayStr();
     const ws = Store.pref('weekStart');
 
+    function heatCls(exp, maxExp) {
+      if (!exp || !maxExp) return '';
+      const r = exp / maxExp;
+      return r >= 0.65 ? ' heat-3' : (r >= 0.28 ? ' heat-2' : ' heat-1');
+    }
+
     if (stPeriod === 'week') {
       const s = weekStartOf(stDate);
       const names = ws === 1 ? ['一', '二', '三', '四', '五', '六', '日']
                              : ['日', '一', '二', '三', '四', '五', '六'];
+      let maxExp = 0;
+      for (let i = 0; i < 7; i++) {
+        const e = dd.expense[shiftDays(s, i)] || 0;
+        if (e > maxExp) maxExp = e;
+      }
       let cells = '', filled = 0;
       for (let i = 0; i < 7; i++) {
         const ds = shiftDays(s, i);
         const has = (dd.count[ds] || 0) > 0;
         if (has) filled++;
-        cells += '<button class="grid-cell' + (has ? ' has' : '') + (ds === today ? ' today' : '') +
+        cells += '<button class="grid-cell' + (has ? ' has' : '') + heatCls(dd.expense[ds] || 0, maxExp) +
+          (ds === today ? ' today' : '') +
           '" style="--i:' + i + '" data-date="' + ds + '"><span class="k">' + names[i] + ' ' +
           parseInt(ds.slice(8), 10) + '</span>' + dayAmounts(dd, ds) + '</button>';
       }
@@ -887,12 +900,18 @@
     const lead = (new Date(p[0], p[1] - 1, 1).getDay() + 7 - ws) % 7;
     let cells = '';
     for (let i = 0; i < lead; i++) cells += '<span class="cal-cell blank"></span>';
+    let maxExp = 0;
+    for (let d = 1; d <= daysInMonth; d++) {
+      const e = dd.expense[m + '-' + String(d).padStart(2, '0')] || 0;
+      if (e > maxExp) maxExp = e;
+    }
     let filled = 0;
     for (let d = 1; d <= daysInMonth; d++) {
       const ds = m + '-' + String(d).padStart(2, '0');
       const has = (dd.count[ds] || 0) > 0;
       if (has) filled++;
-      cells += '<button class="cal-cell' + (has ? ' has' : '') + (ds === today ? ' today' : '') +
+      cells += '<button class="cal-cell' + (has ? ' has' : '') + heatCls(dd.expense[ds] || 0, maxExp) +
+        (ds === today ? ' today' : '') +
         '" style="--i:' + (lead + d - 1) + '" data-date="' + ds + '"><span class="d">' + d +
         '</span>' + dayAmounts(dd, ds) + '</button>';
     }
@@ -1037,14 +1056,18 @@
     if (rest > 0) segs.push({ name: '其他', amount: rest });
     const tt = segs.reduce((a, c) => a + c.amount, 0) || 1;
 
-    let off = 0;
+    // 每段用独立 rotate 定位起点、stroke-dashoffset 固定为 0，且空白段严格大于周长（CIRC + 20）：
+    // 以前用 dasharray = len + (CIRC - len) 配合负 offset，四舍五入后周期可能比 CIRC 短 0.01px，
+    // 导致最后一段灰色绕回 12 点钟越界重画并在 Skia/WebView 的粗描边接缝处露出一个灰色锯齿角。
+    const gap = (CIRC + 20).toFixed(2);
+    let deg = -90;
     const rings = segs.map((c, i) => {
-      const len = (c.amount / tt) * CIRC;
+      const frac = c.amount / tt;
+      const len = (segs.length === 1) ? (CIRC + 0.5) : (frac * CIRC);
       const s = '<circle cx="' + C + '" cy="' + C + '" r="' + R + '" fill="none" stroke="' + colors[i] +
-        '" stroke-width="' + SW + '" stroke-dasharray="' + len.toFixed(2) + ' ' +
-        (CIRC - len).toFixed(2) + '" stroke-dashoffset="' + (-off).toFixed(2) +
-        '" transform="rotate(-90 ' + C + ' ' + C + ')"/>';
-      off += len;
+        '" stroke-width="' + SW + '" stroke-dasharray="' + len.toFixed(2) + ' ' + gap +
+        '" transform="rotate(' + deg.toFixed(3) + ' ' + C + ' ' + C + ')"/>';
+      deg += frac * 360;
       return s;
     }).join('');
 
@@ -2099,8 +2122,9 @@
     // 还要挂上万个监听器，是唯一一个会随数据量"突然卡到不能用"的地方。
     const CAP = 200;
     if (list.length > CAP) {
+      const capLabel = srSort === 'amount' ? '只画金额前 ' : '只画最近 ';
       $('sr-sum').innerHTML = bits.join(' · ') +
-        '<br><span class="sr-cap">只画最近 ' + CAP + ' 条 · 再输个关键词能缩小范围</span>';
+        '<br><span class="sr-cap">' + capLabel + CAP + ' 条 · 再输个关键词能缩小范围</span>';
     }
     $('sr-results').innerHTML = list.slice(0, CAP).map(r2 => {
       const thisYear = Store.todayStr().slice(0, 4);
@@ -2183,17 +2207,19 @@
       opts: [['seal', '印泥红'], ['ink', '墨色']] },
     { key: 'theme', label: '外观',
       opts: [['light', '浅色'], ['dark', '深色'], ['auto', '跟随系统']] },
-    { key: 'weekStart', label: '一周从哪天算',
+    { key: 'weekStart', label: '周起始日',
       opts: [[1, '周一'], [0, '周日']] },
-    { key: 'defaultTab', label: '打开 App 停在',
+    { key: 'defaultTab', label: '默认首页',
       opts: [['ledger', '记账'], ['stats', '统计'], ['search', '搜索']] },
-    { key: 'noteHints', label: '备注备选数量',
+    { key: 'padLayout', label: '键盘布局',
+      opts: [['calc', '计算器'], ['phone', '拨号盘']] },
+    { key: 'noteHints', label: '备注提示数量',
       opts: [[3, '3 个'], [5, '5 个'], [8, '8 个']] },
     // 记账页那行「已记账 X 天 · 连续 Y 天」显不显示 —— 口味问题，做成开关（v1.7.0）
     { key: 'streakLine', label: '记账天数',
       opts: [['on', '显示'], ['off', '隐藏']] },
     { key: 'backupDays', label: '备份提醒',
-      opts: [[14, '14 天'], [30, '30 天'], [60, '60 天'], [0, '不提醒']] }
+      opts: [[14, '14 天'], [30, '30 天'], [60, '60 天'], [0, '关闭']] }
   ];
 
   let settingsHideTimer = null, manageHideTimer = null;
@@ -2259,6 +2285,7 @@
     }
     document.documentElement.setAttribute('data-theme', dark ? 'dark' : 'light');
     document.documentElement.setAttribute('data-amt', Store.pref('amountColor'));
+    document.documentElement.setAttribute('data-pad', Store.pref('padLayout') === 'phone' ? 'phone' : 'calc');
     const meta = document.querySelector('meta[name="theme-color"]');
     if (meta) meta.setAttribute('content', dark ? '#17150F' : '#FAF7F0');
     // 安卓状态栏图标跟着亮暗（深底上要浅色图标）

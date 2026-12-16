@@ -62,6 +62,7 @@ const Store = (function () {
           streakLine: 'on',       // 记账页「已记账 X 天 · 连续 Y 天」显不显示（v1.7.0）
           bdDim: 'cat',           // 统计页构成维度：cat 按分类 / pay 按支付方式（v1.7.0，切换即记住）
           backupDays: 30,         // 多少天没备份就在首页提醒（0 = 不提醒）
+          padLayout: 'calc',      // 键盘布局：calc 计算器 / phone 拨号盘（v1.8.1）
           theme: 'light'          // light 浅色 / dark 深色 / auto 跟随系统
         }
       },
